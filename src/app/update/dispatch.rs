@@ -34,6 +34,8 @@ impl OpenCADStudio {
             }
             Message::SpaceMouseFocus(id, focused) => {
                 #[cfg(not(target_arch = "wasm32"))]
+                let mut extra_tasks = Vec::new();
+                #[cfg(not(target_arch = "wasm32"))]
                 let float = {
                     if focused {
                         self.focused_window = Some(id);
@@ -50,10 +52,22 @@ impl OpenCADStudio {
                 };
                 #[cfg(target_arch = "wasm32")]
                 let float = Task::none();
-                if Some(id) == self.main_window {
+                #[cfg(not(target_arch = "wasm32"))]
+                let is_doc_win = self.doc_window_tab_id(id);
+                #[cfg(target_arch = "wasm32")]
+                let is_doc_win: Option<u64> = None;
+                if Some(id) == self.main_window || is_doc_win.is_some() {
                     self.spacemouse_focused = focused;
                     if !focused {
                         self.release_pointer_navigation();
+                    }
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                if focused {
+                    if let Some(tab_id) = is_doc_win {
+                        if let Some(idx) = self.tabs.iter().position(|t| t.id == tab_id) {
+                            extra_tasks.push(self.activate_tab_focus(idx));
+                        }
                     }
                 }
                 // Key tips close when the window loses focus, and an Alt
@@ -61,7 +75,19 @@ impl OpenCADStudio {
                 // no longer counts as a lone tap.
                 crate::ui::ribbon::keytip_note_focus_changed();
                 if !focused && self.ribbon.keytips_active() {
+                    #[cfg(not(target_arch = "wasm32"))]
+                    {
+                        extra_tasks.push(float);
+                        extra_tasks.push(self.hide_keytips());
+                        return Task::batch(extra_tasks);
+                    }
+                    #[cfg(target_arch = "wasm32")]
                     return Task::batch([float, self.hide_keytips()]);
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                if !extra_tasks.is_empty() {
+                    extra_tasks.push(float);
+                    return Task::batch(extra_tasks);
                 }
                 float
             }
@@ -680,6 +706,21 @@ impl OpenCADStudio {
             Message::WindowDragFinished(outcome) => {
                 self.on_window_drag_finished(outcome);
                 Task::none()
+            }
+
+            #[cfg(not(target_arch = "wasm32"))]
+            Message::FileDroppedOn(win_id, path) => {
+                self.file_drop_hover_window = None;
+                // If dropped onto a detached document window, make that drawing
+                // active first so PDF/image/SVG/DOCX drops attach into it.
+                if let Some(tab_id) = self.doc_window_tab_id(win_id) {
+                    if let Some(idx) = self.tabs.iter().position(|tab| tab.id == tab_id) {
+                        if idx != self.active_tab {
+                            let _ = self.activate_tab_focus(idx);
+                        }
+                    }
+                }
+                self.update(Message::FileDropped(path))
             }
 
             Message::FileDropped(path) => {
@@ -2190,7 +2231,20 @@ impl OpenCADStudio {
                         let prev = self.active_tab;
                         self.stamp_header_sysvars(prev);
                     }
+                    #[cfg(not(target_arch = "wasm32"))]
+                    let cancel_prev = if idx != self.active_tab && !self.detached_tabs.is_empty() {
+                        self.cancel_active_command_for_window_switch()
+                    } else {
+                        Task::none()
+                    };
                     self.active_tab = idx;
+                    #[cfg(not(target_arch = "wasm32"))]
+                    {
+                        let target_id = self.tabs[idx].id;
+                        if !self.is_tab_detached(target_id) {
+                            self.main_window_tab_id = Some(target_id);
+                        }
+                    }
                     if self.tabs[idx].is_start {
                         self.ribbon.close_dropdown();
                     }
@@ -2237,6 +2291,14 @@ impl OpenCADStudio {
                         crate::scene::text::ttf_glyph::clear_fallback_cache();
                         self.tabs[idx].scene.invalidate_text_geometry_dependencies();
                     }
+                    #[cfg(not(target_arch = "wasm32"))]
+                    if let Some(doc_win) = self.doc_window_id(self.tabs[idx].id) {
+                        if self.focused_window != Some(doc_win) {
+                            return Task::batch([cancel_prev, iced::window::gain_focus(doc_win)]);
+                        }
+                    }
+                    #[cfg(not(target_arch = "wasm32"))]
+                    return cancel_prev;
                 }
                 Task::none()
             }
@@ -2345,6 +2407,96 @@ impl OpenCADStudio {
                 }
                 self.hovered_doc_tab = None;
                 Task::none()
+            }
+
+            #[cfg(not(target_arch = "wasm32"))]
+            Message::TabDetach(tab_id) => self.detach_tab(tab_id, None),
+
+            #[cfg(not(target_arch = "wasm32"))]
+            Message::TabReattach {
+                tab_id,
+                insert_before,
+            } => self.reattach_tab(tab_id, insert_before),
+
+            #[cfg(not(target_arch = "wasm32"))]
+            Message::TabTearOut {
+                from_idx,
+                grab_offset,
+            } => {
+                let Some(tab) = self.tabs.get(from_idx) else {
+                    return Task::none();
+                };
+                if tab.is_start {
+                    return Task::none();
+                }
+                let tab_id = tab.id;
+                if self.wayland_toplevel_drag {
+                    return self.start_wayland_tab_tear_out(tab_id, grab_offset);
+                }
+                let at = crate::sys::screen_cursor().map(|p| {
+                    let scale = crate::ui::icons::scale_factor();
+                    iced::Point::new(
+                        p.x / scale - grab_offset.x,
+                        p.y / scale - grab_offset.y,
+                    )
+                });
+                self.detach_tab(tab_id, at)
+            }
+
+            #[cfg(not(target_arch = "wasm32"))]
+            Message::DocWindowBarPress(tab_id) => {
+                if self.wayland_toplevel_drag {
+                    return self.start_wayland_doc_window_drag(tab_id);
+                }
+                self.doc_window_id(tab_id)
+                    .map(iced::window::drag)
+                    .unwrap_or_else(Task::none)
+            }
+
+            #[cfg(not(target_arch = "wasm32"))]
+            Message::DocWindowTitleBar(tab_id, msg) => self.on_doc_window_title_bar(tab_id, msg),
+
+            #[cfg(not(target_arch = "wasm32"))]
+            Message::DocWindow(tab_id, inner) => {
+                let Some(tab_idx) = self.tabs.iter().position(|t| t.id == tab_id) else {
+                    return Task::none();
+                };
+                let passive = matches!(
+                    inner.as_ref(),
+                    Message::ViewportMove(_)
+                        | Message::ViewportScroll(_)
+                        | Message::PaneMove(..)
+                        | Message::PaneScroll(..)
+                        | Message::ViewportExit
+                        | Message::CursorMoved(..)
+                );
+                if passive && tab_idx != self.active_tab {
+                    // Pointer motion over an inactive visible window only needs
+                    // to track cursor position for wheel-zoom anchoring — never
+                    // run full snap/hit-test passes or clobber the active
+                    // window's coalesced pointer state.
+                    if let Message::ViewportMove(p) = *inner {
+                        let mut sel = self.tabs[tab_idx].scene.selection.borrow_mut();
+                        sel.input.last_move_pos = Some(p);
+                        sel.input.pointer_away = false;
+                        return Task::none();
+                    }
+                    let prev_active = self.active_tab;
+                    self.active_tab = tab_idx;
+                    let task = self.update_inner(*inner);
+                    if prev_active < self.tabs.len() {
+                        self.active_tab = prev_active;
+                    }
+                    task
+                } else {
+                    let activate = if tab_idx != self.active_tab {
+                        self.activate_tab_focus(tab_idx)
+                    } else {
+                        Task::none()
+                    };
+                    let inner_task = self.update_inner(*inner);
+                    Task::batch([activate, inner_task])
+                }
             }
 
             // API v11: keep the active custom-grip drag's coalesced move

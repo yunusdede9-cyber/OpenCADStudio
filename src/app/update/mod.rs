@@ -57,8 +57,17 @@ pub(crate) fn is_modal_blocked_key_msg(msg: &Message) -> bool {
     )
 }
 
+#[inline]
+pub(in crate::app) fn unwrap_doc_window(msg: &Message) -> &Message {
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Message::DocWindow(_, inner) = msg {
+        return inner.as_ref();
+    }
+    msg
+}
+
 fn perf_message_label(msg: &Message) -> &'static str {
-    match msg {
+    match unwrap_doc_window(msg) {
         Message::ViewportLeftPressAt(_)
         | Message::ViewportLeftPress
         | Message::PanePress(_)
@@ -681,14 +690,15 @@ impl OpenCADStudio {
         // A cursor position does not change drawing-wide ribbon variables.
         // Keep FRAME/UOSNAP/ATTMODE sync for edits, input and tab changes,
         // not for every mouse packet in a dense scene.
+        let inner_msg = unwrap_doc_window(&msg);
         let pointer_motion = matches!(
-            &msg,
+            inner_msg,
             Message::ViewportMove(_) | Message::PaneMove(_, _) | Message::CursorMoved(..)
         );
         // A click in the drawing or typing a command hands the keys back
         // from the Layer manager's table.
         if matches!(
-            &msg,
+            inner_msg,
             Message::ViewportLeftPressAt(_)
                 | Message::ViewportLeftPress
                 | Message::PanePress(_)

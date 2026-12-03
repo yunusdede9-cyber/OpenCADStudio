@@ -142,6 +142,9 @@ pub enum Message {
     /// A dragged file left the window without being dropped (desktop).
     #[cfg(not(target_arch = "wasm32"))]
     FilesHoveredLeft(iced::window::Id),
+    /// A file was dragged from the desktop and dropped on a specific OS window.
+    #[cfg(not(target_arch = "wasm32"))]
+    FileDroppedOn(iced::window::Id, PathBuf),
     /// A file was dragged from the desktop and dropped on the window (#344).
     FileDropped(PathBuf),
     /// Whether the Wayland compositor advertised `xdg-toplevel-drag-v1`.
@@ -605,6 +608,30 @@ pub enum Message {
         to: usize,
         after: bool,
     },
+    /// Detach the drawing tab with this stable document id into its own peer OS window.
+    #[cfg(not(target_arch = "wasm32"))]
+    TabDetach(u64),
+    /// Re-attach a detached drawing tab back into the main window's tab bar.
+    #[cfg(not(target_arch = "wasm32"))]
+    TabReattach {
+        tab_id: u64,
+        insert_before: Option<usize>,
+    },
+    /// User dragged a drawing tab vertically past the tear-out threshold off the tab bar.
+    #[cfg(not(target_arch = "wasm32"))]
+    TabTearOut {
+        from_idx: usize,
+        grab_offset: Point,
+    },
+    /// User pressed on a detached document window's minimal header to drag it.
+    #[cfg(not(target_arch = "wasm32"))]
+    DocWindowBarPress(u64),
+    /// Title-bar actions (move, maximize, minimize, close, resize) for a detached document window.
+    #[cfg(not(target_arch = "wasm32"))]
+    DocWindowTitleBar(u64, crate::ui::title_bar::TitleBarMsg),
+    /// A message originating from a detached document window (identified by stable `DocumentTab.id`).
+    #[cfg(not(target_arch = "wasm32"))]
+    DocWindow(u64, Box<Message>),
     /// Close the tab with this document id. Carries the stable id, not a
     /// vector index: iced dispatches every message built from one view
     /// snapshot before rebuilding it, so an index captured alongside other

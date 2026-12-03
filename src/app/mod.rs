@@ -1461,9 +1461,24 @@ pub(super) struct OpenCADStudio {
     pub(crate) tool_window_to_raise: Option<iced::window::Id>,
     /// A tool dialog's frame being moved or resized.
     pub(crate) tool_drag: Option<tool_windows::ToolDrag>,
-    /// Desktop: the windows of their own (tool dialogs and pallets).
+    /// Desktop: the windows of their own (tool dialogs, pallets, and detached drawings).
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) os_windows: Vec<tool_windows::OsWindow>,
+    /// Document tabs currently detached into their own top-level peer OS windows,
+    /// keyed by stable `DocumentTab.id`.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) detached_tabs: std::collections::HashMap<u64, tool_windows::WindowPlacement>,
+    /// Stable `DocumentTab.id` shown in the main window while `active_tab` is a
+    /// detached document window.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) main_window_tab_id: Option<u64>,
+    /// Highlighted insertion slot in the main window's tab bar while a detached
+    /// tab is dragged back over it.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) tab_bar_drop_hover: Option<Option<usize>>,
+    /// Stable `DocumentTab.id` currently being dragged via Wayland `start_drag`.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) wayland_active_drag_tab: Option<u64>,
     /// Desktop: the window that has the focus, main or of its own.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) focused_window: Option<window::Id>,
@@ -2912,6 +2927,14 @@ impl OpenCADStudio {
             tool_drag: None,
             #[cfg(not(target_arch = "wasm32"))]
             os_windows: Vec::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            detached_tabs: std::collections::HashMap::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            main_window_tab_id: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            tab_bar_drop_hover: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            wayland_active_drag_tab: None,
             #[cfg(not(target_arch = "wasm32"))]
             focused_window: None,
             #[cfg(not(target_arch = "wasm32"))]

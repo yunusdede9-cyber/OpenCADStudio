@@ -1030,7 +1030,8 @@ impl OpenCADStudio {
         } else {
             0.0
         };
-        let vp_h = self.tabs[self.active_tab]
+        let main_idx = self.main_window_tab_index();
+        let vp_h = self.tabs[main_idx]
             .scene
             .selection
             .borrow()
