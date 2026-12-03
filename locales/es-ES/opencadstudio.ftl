@@ -9463,6 +9463,7 @@ block-flip-frame-feedback =
 tool-windows =
     .detach = Open in its own window
     .command-history = Command History
+    .drop-file-hint = Suelte el archivo para abrir o insertar
 
 ifccad-ui =
     .alpha-title = IFCCAD alpha — save warning

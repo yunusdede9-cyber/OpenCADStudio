@@ -636,7 +636,57 @@ impl OpenCADStudio {
                 Task::none()
             }
 
+            #[cfg(not(target_arch = "wasm32"))]
+            Message::FileHovered(win_id) => {
+                self.file_drop_hover_window = Some(win_id);
+                Task::none()
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            Message::FilesHoveredLeft(win_id) => {
+                if self.file_drop_hover_window == Some(win_id) {
+                    self.file_drop_hover_window = None;
+                }
+                Task::none()
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            Message::WaylandToplevelDragSupported(supported) => {
+                self.wayland_toplevel_drag = supported;
+                Task::none()
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            Message::WindowDragEntered {
+                window,
+                mime_types,
+                position,
+            } => self.on_window_drag_entered(window, &mime_types, position),
+            #[cfg(not(target_arch = "wasm32"))]
+            Message::WindowDragMoved { window, position } => {
+                self.on_window_drag_moved(window, position);
+                Task::none()
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            Message::WindowDragLeft(window) => {
+                self.on_window_drag_left(window);
+                Task::none()
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            Message::WindowDragDropped {
+                window,
+                mime,
+                data,
+                position,
+            } => self.on_window_drag_dropped(window, &mime, &data, position),
+            #[cfg(not(target_arch = "wasm32"))]
+            Message::WindowDragFinished(outcome) => {
+                self.on_window_drag_finished(outcome);
+                Task::none()
+            }
+
             Message::FileDropped(path) => {
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    self.file_drop_hover_window = None;
+                }
                 // Desktop drag & drop (#344): accept the formats the Open
                 // dialog accepts — a drop has no picker filter, so anything
                 // else reports instead of failing silently in the parser.
@@ -3935,6 +3985,12 @@ impl OpenCADStudio {
                         })
                         .discard();
                         return Task::batch([resized, snap]);
+                    }
+                    #[cfg(not(target_arch = "wasm32"))]
+                    if crate::sys::winit_uses_wayland() {
+                        let probe = iced::window::toplevel_drag_supported()
+                            .map(Message::WaylandToplevelDragSupported);
+                        return Task::batch([resized, probe]);
                     }
                     return resized;
                 }

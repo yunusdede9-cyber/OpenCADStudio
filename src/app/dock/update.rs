@@ -1030,17 +1030,23 @@ impl OpenCADStudio {
         } else {
             0.0
         };
-        (
-            self.win_size.0,
-            self.tabs[self.active_tab]
-                .scene
-                .selection
-                .borrow()
-                .view
-                .vp_size
-                .1
-                + tabs,
-        )
+        let vp_h = self.tabs[self.active_tab]
+            .scene
+            .selection
+            .borrow()
+            .view
+            .vp_size
+            .1;
+        let h = if vp_h > 1.0 {
+            vp_h + tabs
+        } else {
+            #[cfg(not(target_arch = "wasm32"))]
+            let origin_y = self.dock_workspace_origin.map_or(0.0, |p| p.y);
+            #[cfg(target_arch = "wasm32")]
+            let origin_y = 0.0;
+            (self.win_size.1 - origin_y).max(tabs)
+        };
+        (self.win_size.0, h)
     }
 
     /// Whether the drawing-tab bar sits over the drawing, between the

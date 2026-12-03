@@ -136,8 +136,44 @@ pub enum Message {
     /// File picker returned. `Some((path, size_in_bytes))` → start loading;
     /// `None` → user cancelled the dialog (no overlay shown).
     OpenPathPicked(Option<(PathBuf, u64)>),
+    /// A file is being dragged over the window (desktop).
+    #[cfg(not(target_arch = "wasm32"))]
+    FileHovered(iced::window::Id),
+    /// A dragged file left the window without being dropped (desktop).
+    #[cfg(not(target_arch = "wasm32"))]
+    FilesHoveredLeft(iced::window::Id),
     /// A file was dragged from the desktop and dropped on the window (#344).
     FileDropped(PathBuf),
+    /// Whether the Wayland compositor advertised `xdg-toplevel-drag-v1`.
+    #[cfg(not(target_arch = "wasm32"))]
+    WaylandToplevelDragSupported(bool),
+    /// A platform drag-and-drop session entered `window`.
+    #[cfg(not(target_arch = "wasm32"))]
+    WindowDragEntered {
+        window: iced::window::Id,
+        mime_types: Vec<String>,
+        position: iced::Point,
+    },
+    /// A platform drag-and-drop session moved within `window`.
+    #[cfg(not(target_arch = "wasm32"))]
+    WindowDragMoved {
+        window: iced::window::Id,
+        position: iced::Point,
+    },
+    /// A platform drag-and-drop session left `window`.
+    #[cfg(not(target_arch = "wasm32"))]
+    WindowDragLeft(iced::window::Id),
+    /// A platform drag-and-drop payload was dropped onto `window`.
+    #[cfg(not(target_arch = "wasm32"))]
+    WindowDragDropped {
+        window: iced::window::Id,
+        mime: String,
+        data: Vec<u8>,
+        position: iced::Point,
+    },
+    /// A drag session started via `iced::window::start_drag` finished.
+    #[cfg(not(target_arch = "wasm32"))]
+    WindowDragFinished(iced::window::DragOutcome),
     /// Web only: a drawing dragged onto the page — the DOM drop listener has
     /// already read the bytes; this opens through the web-picker flow (#344).
     /// The third field tags an autosave-restore file with its snapshot key so
